@@ -284,6 +284,17 @@ describe("pi-guard-git", () => {
     assert.deepEqual(parsePushDestinations("cd /tmp && git push origin main"), ["main"]);
   });
 
+  // v1.2.0 regressions: multi-line ship scripts and remote URLs.
+  it("parsePushDestinations stops at newlines and treats URLs as remotes", () => {
+    const script =
+      "git push -u origin HEAD\nBODY=$(cat <<'EOF'\nfix: this touches main code\nEOF\n)\ngh pr create --base main --title t --body \"$BODY\"";
+    assert.deepEqual(parsePushDestinations(script), ["HEAD"]);
+    assert.deepEqual(parsePushDestinations("git push https://github.com/o/r main"), ["main"]);
+    assert.deepEqual(parsePushDestinations("git push git@github.com:o/r main"), ["main"]);
+    assert.deepEqual(parsePushDestinations("git push\ngh pr create --base main"), []);
+    assert.deepEqual(parsePushDestinations("git push origin main\necho done"), ["main"]);
+  });
+
   // --- glob matching ---
 
   it("glob feat/* matches feat/x but not feature/x", () => {

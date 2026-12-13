@@ -126,9 +126,12 @@ export function parsePushDestinations(command: string): string[] {
   const m = /\bgit\s+push\b/i.exec(command);
   if (!m) return [];
 
-  // Only consider up to the next shell separator (&&, ||, ;, |).
+  // Only consider up to the next shell separator (&&, ||, ;, |, newline).
+  // Newline matters: multi-line ship scripts (push, then a heredoc PR body,
+  // then gh pr create --base main) leaked "main" from later lines and asked a
+  // dialog for a feature-branch push (2 false dialogs 2026-12-10).
   const rest = command.slice(m.index + m[0].length);
-  const stop = rest.search(/\|\||&&|;|\|/);
+  const stop = rest.search(/\|\||&&|;|\||\r?\n/);
   const segment = (stop === -1 ? rest : rest.slice(0, stop)).trim();
   if (!segment) return [];
 
@@ -147,7 +150,10 @@ export function parsePushDestinations(command: string): string[] {
   const plain: string[] = [];
   const dests: string[] = [];
   for (const t of tokens) {
-    if (t.includes(":")) {
+    // Remote URLs are remotes, not refspecs: https://… and git@host: both
+    // contain a colon but contribute no branch name.
+    const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^[^/\s]+@[^/\s]+:/.test(t);
+    if (!isUrl && t.includes(":")) {
       let d = t.slice(t.lastIndexOf(":") + 1);
       d = d.replace(/^\+/, "").replace(/^refs\/heads\//, "");
       if (d) dests.push(d);
