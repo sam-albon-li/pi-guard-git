@@ -14,23 +14,18 @@ function runGit(cwd: string, cmd: string): string {
 
 function getPushDiff(cwd: string): { summary: string; diff: string } {
   const branch = runGit(cwd, "git rev-parse --abbrev-ref HEAD").trim() || "HEAD";
-  let upstream = "";
-  try {
-    upstream = runGit(cwd, "git rev-parse --abbrev-ref --symbolic-full-name @{u}").trim();
-  } catch {}
+  const upstream = runGit(cwd, "git rev-parse --abbrev-ref --symbolic-full-name @{u}").trim();
 
   let diff = "";
   let log = "";
 
-  try {
-    if (upstream) {
-      diff = runGit(cwd, `git diff --color=never ${upstream}...HEAD`);
-      log = runGit(cwd, `git log --oneline ${upstream}..HEAD`);
-    } else {
-      diff = runGit(cwd, "git diff --color=never HEAD");
-      log = runGit(cwd, "git log --oneline -5 HEAD");
-    }
-  } catch {}
+  if (upstream) {
+    diff = runGit(cwd, `git diff --color=never ${upstream}...HEAD`);
+    log = runGit(cwd, `git log --oneline ${upstream}..HEAD`);
+  } else {
+    diff = runGit(cwd, "git diff --color=never HEAD");
+    log = runGit(cwd, "git log --oneline -5 HEAD");
+  }
 
   const status = runGit(cwd, "git status --porcelain");
   const summary = [
@@ -48,15 +43,7 @@ function getPushDiff(cwd: string): { summary: string; diff: string } {
 // ---------------------------------------------------------------------------
 // Branch rules config
 //
-// Search order:
-//   1. $PI_GUARD_GIT_CONFIG
-//   2. <session cwd>/.pi/pi-guard-git.config.json
-//   3. ~/.pi/agent/pi-guard-git.config.json
-//
-// Format: { "allowBranches": ["feat/*"], "denyBranches": ["main"] }
-// Both keys are optional arrays of branch names (exact, or `*` glob).
-// A missing or invalid file resolves to empty lists — the original
-// prompt-every-push behavior.
+// A missing or invalid file fails safe to prompt-every-push, never allow-all.
 // ---------------------------------------------------------------------------
 
 interface IGuardConfig {
@@ -110,7 +97,7 @@ export function branchMatches(name: string, pattern: string): boolean {
   return re.test(name);
 }
 
-export function matchesAnyBranch(name: string, patterns: string[]): boolean {
+function matchesAnyBranch(name: string, patterns: string[]): boolean {
   return patterns.some((p) => branchMatches(name, p));
 }
 
@@ -214,7 +201,6 @@ Allow this git push?`;
       return { block: true, reason: "Git push blocked by user after review" };
     }
 
-    // User approved, allow the push to proceed
     return;
   });
 }

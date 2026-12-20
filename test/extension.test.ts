@@ -20,6 +20,7 @@ class MockExtensionAPI {
 
 let tmpHome: string;
 let tmpCwd: string;
+let confirms: string[] = [];
 const savedHome = process.env.HOME;
 const savedGuardFile = process.env.PI_GUARD_GIT_CONFIG;
 
@@ -34,7 +35,10 @@ function makeCtx(opts: { hasUI?: boolean; cwd?: string; confirmResult?: boolean 
     hasUI: opts.hasUI ?? true,
     cwd: opts.cwd ?? tmpCwd,
     ui: {
-      confirm: async (_title: string, _message: string) => opts.confirmResult ?? false,
+      confirm: async (_title: string, m: string) => {
+        confirms.push(m);
+        return opts.confirmResult ?? false;
+      },
     },
   };
 }
@@ -49,7 +53,6 @@ function bashEvent(command: string): any {
 
 describe("pi-guard-git", () => {
   let pi: MockExtensionAPI;
-  let confirms: string[];
 
   beforeEach(() => {
     // Isolate config lookup: fresh HOME, no env override.
@@ -100,34 +103,14 @@ describe("pi-guard-git", () => {
   });
 
   it("confirm message contains branch info and the question", async () => {
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin main"), ctx);
+    await fire(pi, bashEvent("git push origin main"), makeCtx());
     assert.equal(confirms.length, 1);
     assert.match(confirms[0], /Branch:/);
     assert.ok(confirms[0].includes("Allow this git push?"));
   });
 
   it("matches git push anywhere in a compound command — triggers confirm", async () => {
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("cd /tmp && git push origin main"), ctx);
+    await fire(pi, bashEvent("cd /tmp && git push origin main"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -135,34 +118,14 @@ describe("pi-guard-git", () => {
 
   it("allow-listed branch skips the confirm dialog (TUI)", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ allowBranches: ["feat/*"] }));
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    const r = await fire(pi, bashEvent("git push -u origin feat/x"), ctx);
+    const r = await fire(pi, bashEvent("git push -u origin feat/x"), makeCtx());
     assert.equal(r, undefined);
     assert.equal(confirms.length, 0);
   });
 
   it("allow list does not skip a refspec pushing to an unlisted branch", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ allowBranches: ["feat/*"] }));
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin feat/x:main"), ctx);
+    await fire(pi, bashEvent("git push origin feat/x:main"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -170,17 +133,7 @@ describe("pi-guard-git", () => {
 
   it("deny-listed branch still confirms (TUI)", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ denyBranches: ["main"] }));
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin main"), ctx);
+    await fire(pi, bashEvent("git push origin main"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -189,34 +142,14 @@ describe("pi-guard-git", () => {
       homeConfigPath(),
       JSON.stringify({ allowBranches: ["*"], denyBranches: ["main"] }),
     );
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin main"), ctx);
+    await fire(pi, bashEvent("git push origin main"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
   // --- branch rules: default (unlisted) and headless ---
 
   it("unlisted branch confirms with no config present", async () => {
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin develop"), ctx);
+    await fire(pi, bashEvent("git push origin develop"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -234,17 +167,7 @@ describe("pi-guard-git", () => {
 
   it("invalid config JSON falls back to prompt-everything", async () => {
     writeFileSync(homeConfigPath(), "{ not json");
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin feat/x"), ctx);
+    await fire(pi, bashEvent("git push origin feat/x"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -252,17 +175,7 @@ describe("pi-guard-git", () => {
 
   it("refspec HEAD:main is matched against the deny list", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ denyBranches: ["main"] }));
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin HEAD:main"), ctx);
+    await fire(pi, bashEvent("git push origin HEAD:main"), makeCtx());
     assert.equal(confirms.length, 1);
   });
 
@@ -306,17 +219,7 @@ describe("pi-guard-git", () => {
 
   it("glob boundary is enforced by the handler too", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ allowBranches: ["feat/*"] }));
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push -u origin feature/x"), ctx);
+    await fire(pi, bashEvent("git push -u origin feature/x"), makeCtx());
     assert.equal(confirms.length, 1); // feature/x is NOT feat/*
   });
 
@@ -346,23 +249,13 @@ describe("pi-guard-git", () => {
 
   it("invalid cwd config does not fall through to home config", async () => {
     writeFileSync(homeConfigPath(), JSON.stringify({ allowBranches: ["main"] }));
-    mkdirSync(path.join(tmpCwd, "\.pi"));
+    mkdirSync(path.join(tmpCwd, ".pi"));
     writeFileSync(
       path.join(tmpCwd, ".pi", "pi-guard-git.config.json"),
       "{ not json",
     );
 
-    const ctx = {
-      hasUI: true,
-      cwd: tmpCwd,
-      ui: {
-        confirm: async (_t: string, m: string) => {
-          confirms.push(m);
-          return false;
-        },
-      },
-    };
-    await fire(pi, bashEvent("git push origin main"), ctx);
+    await fire(pi, bashEvent("git push origin main"), makeCtx());
     assert.equal(confirms.length, 1); // home allow never applies when the cwd config is invalid
   });
 
