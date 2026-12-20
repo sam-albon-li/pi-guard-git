@@ -344,6 +344,28 @@ describe("pi-guard-git", () => {
     assert.equal(r, undefined); // allowed via cwd config despite home deny
   });
 
+  it("invalid cwd config does not fall through to home config", async () => {
+    writeFileSync(homeConfigPath(), JSON.stringify({ allowBranches: ["main"] }));
+    mkdirSync(path.join(tmpCwd, "\.pi"));
+    writeFileSync(
+      path.join(tmpCwd, ".pi", "pi-guard-git.config.json"),
+      "{ not json",
+    );
+
+    const ctx = {
+      hasUI: true,
+      cwd: tmpCwd,
+      ui: {
+        confirm: async (_t: string, m: string) => {
+          confirms.push(m);
+          return false;
+        },
+      },
+    };
+    await fire(pi, bashEvent("git push origin main"), ctx);
+    assert.equal(confirms.length, 1); // home allow never applies when the cwd config is invalid
+  });
+
   it("loadGuardConfig returns empty lists when no config exists", () => {
     assert.deepEqual(loadGuardConfig(tmpCwd), { allowBranches: [], denyBranches: [] });
   });
