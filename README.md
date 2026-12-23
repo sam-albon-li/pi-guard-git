@@ -6,7 +6,7 @@ Prompts for explicit permission before `git push`, showing branch, pending commi
 
 ## Install
 
-`pi install git:github.com/sam-albon-li/pi-guard-git@v1.1.0`
+`pi install git:github.com/sam-albon-li/pi-guard-git@v1.2.0`
 
 Unpinned form:
 `pi install git:github.com/sam-albon-li/pi-guard-git`
